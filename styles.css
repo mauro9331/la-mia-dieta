@@ -59,3 +59,4 @@ details summary{cursor:pointer;min-height:32px}
 @media (max-width:360px){main{padding-left:12px;padding-right:12px}.days{gap:3px}.days button{min-width:0;padding:8px 0}.macros{gap:5px}.macro{padding:10px 2px}.macro b{font-size:13px}.big{font-size:32px}.chips{margin:0 -12px;padding:2px 12px}}
 .days,.macros{grid-template-columns:repeat(7,minmax(0,1fr))}.macros{grid-template-columns:repeat(4,minmax(0,1fr))}
 .row.nowrap>button[data-a=today]{min-width:0;flex:1}
+.glasses{grid-template-columns:repeat(8,minmax(0,1fr))}.glasses button{padding:0;min-width:0}
