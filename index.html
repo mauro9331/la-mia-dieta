@@ -4,18 +4,26 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Il mio piatto</title>
-<meta name="claude:search" content="Un'app per seguire una dieta settimanale: pasti del giorno da spuntare, lista della spesa, peso, aderenza e promemoria. Diet planner e food tracker in italiano.">
-<meta name="theme-color" content="#1f6b43">
+<meta name="claude:search" content="Un'app per seguire una dieta settimanale: pasti con foto e calorie, lista della spesa, peso, statistiche e promemoria. Diet planner e calorie tracker in italiano.">
+<meta name="theme-color" content="#f3f6ee" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0e1310" media="(prefers-color-scheme: dark)">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Piatto">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icon-192.png">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,700;12..96,800&family=Figtree:wght@400;600&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap">
 <link rel="stylesheet" href="styles.css">
 </head>
 <body>
 <main id="app"></main>
-<div id="toast" role="status"></div>
 <nav aria-label="Sezioni"></nav>
+<div id="sheet"></div>
+<div id="welcome"></div>
+<div id="toast" role="status"></div>
 <script src="data.js"></script>
+<script src="nutrition.js"></script>
+<script src="credits.js"></script>
+<script src="core.js"></script>
 <script src="app.js"></script>
 </body>
 </html>
