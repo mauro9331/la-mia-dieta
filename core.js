@@ -89,38 +89,42 @@ function normalize(x){
   const days = DN.map((_,i)=>MEALS.map((_,j)=>{ const m = x.days[i]?.[j]||{}; return {t:String(m.t||''), k:m.k&&+m.k.kcal?{kcal:+m.k.kcal,p:+m.k.p||0,c:+m.k.c||0,f:+m.k.f||0}:undefined, snack:!!m.snack, melon:!!m.melon, treat:!!m.treat, proposal:!!m.proposal,
     i:(Array.isArray(m.i)?m.i:[]).filter(g=>g&&g.n).map(g=>({n:String(g.n),q:+g.q||0,u:g.u==='pz'?'pz':'g',c:String(g.c||'Altro')}))}; }));
   const cheat = Number.isInteger(x.cheatDay) && x.cheatDay>=-1 && x.cheatDay<7 ? x.cheatDay : 6;
-  return {name:String(x.name||'Nuovo piano'), start:iso(new Date()), cheatDay:cheat, supplements:(Array.isArray(x.supplements)?x.supplements:[]).map(String), days};
+  return {name:String(x.name||'Nuovo piano'), repeated:+x.repeated||0, start:iso(new Date()), cheatDay:cheat, supplements:(Array.isArray(x.supplements)?x.supplements:[]).map(String), days};
 }
-async function pdfContent(file){
-  const lib = await import('https://cdnjs.cloudflare.com/ajax/libs/pdf.js/4.4.168/pdf.min.mjs');
-  lib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/4.4.168/pdf.worker.min.mjs';
-  const doc = await lib.getDocument({data:await file.arrayBuffer()}).promise;
-  let text = '';
-  for (let n=1;n<=doc.numPages;n++){ const c = await (await doc.getPage(n)).getTextContent(); text += c.items.map(i=>i.str+(i.hasEOL?'\n':' ')).join('')+'\n'; }
-  if (text.replace(/\s/g,'').length > 200) return {text, images:[]};
-  const images = [];
+async function pdfImages(file){
+  const lib = await import('./vendor/pdf.min.mjs');
+  lib.GlobalWorkerOptions.workerSrc = new URL('vendor/pdf.worker.min.mjs', document.baseURI).href;
+  const doc = await lib.getDocument({data:await file.arrayBuffer()}).promise, images = [];
   for (let n=1;n<=Math.min(doc.numPages,4);n++){ const pg = await doc.getPage(n), vp = pg.getViewport({scale:1.6}), cv = document.createElement('canvas'); cv.width=vp.width; cv.height=vp.height;
     await pg.render({canvasContext:cv.getContext('2d'),viewport:vp}).promise; images.push(await new Promise(r=>cv.toBlob(r,'image/jpeg',.85))); }
-  return {text:'', images};
+  return images;
+}
+async function askClaude(text, images){
+  const prompt = `Trasforma questa dieta in JSON. Rispondi SOLO con JSON.
+Schema: {"name":string,"cheatDay":0-6 oppure -1,"supplements":[string],"days":[7 giorni da lunedì; ogni giorno è un array di 5 pasti in quest'ordine: colazione, spuntino, pranzo, merenda, cena; ogni pasto: {"t":testo del pasto,"i":[{"n":ingrediente,"q":numero,"u":"g" o "pz","c":"Ortofrutta"|"Banco fresco"|"Frigo"|"Forno"|"Dispensa"}],"snack":true se è a scelta tra barretta, frutta o frutta secca (allora "i":[]),"k":{"kcal":numero,"p":g,"c":g,"f":g} stima dei valori del pasto}]}
+Riporta fedelmente quantità e alimenti; non inventare. Un pasto mancante ha "t":"" salvo un giorno intero assente, che è il giorno di sgarro (cheatDay, con pasti leggeri e "i":[]). Tra alternative metti in "i" la prima.
+DIETA:
+${text||'(vedi immagini allegate)'}`;
+  const opts = {modelTier:'default', cache:false};
+  if (images.length) { if (!(await cap.sample.limits()).images) throw new Error('da qui non posso leggere immagini'); opts.images = images; }
+  return normalize(await cap.sample.json(prompt, opts));
 }
 async function importDiet(file){
   const st = m => { const e = $('#diet-status'); if (e) e.textContent = m; };
   try {
-    if (/\.json$/i.test(file.name)) { pending = normalize(JSON.parse(await file.text())); openSheet({t:'preview'}); return; }
-    if (!cap.sample) throw new Error('qui posso leggere solo file .json');
-    st('Leggo il file…');
-    let text = '', images = [];
-    if (/\.pdf$/i.test(file.name)) ({text,images} = await pdfContent(file));
-    else if (file.type.startsWith('image/')) images = [file]; else text = await file.text();
-    st('Claude sta preparando il piano, ci vuole fino a un minuto…');
-    const prompt = `Trasforma questa dieta in JSON. Rispondi SOLO con JSON.
-Schema: {"name":string,"cheatDay":0-6 oppure -1,"supplements":[string],"days":[7 giorni da lunedì; ogni giorno è un array di 5 pasti in quest'ordine: colazione, spuntino, pranzo, merenda, cena; ogni pasto: {"t":testo del pasto,"i":[{"n":ingrediente,"q":numero,"u":"g" o "pz","c":"Ortofrutta"|"Banco fresco"|"Frigo"|"Forno"|"Dispensa"}],"snack":true se è a scelta tra barretta, frutta o frutta secca (allora "i":[]),"k":{"kcal":numero,"p":g,"c":g,"f":g} stima dei valori del pasto,"proposal":true se il pasto mancava e lo hai proposto tu}]}
-Riporta fedelmente quantità e alimenti; non inventare. Un pasto mancante ha "t":"" salvo un giorno intero assente, che è il giorno di sgarro (cheatDay, con pasti leggeri e "i":[]). Tra alternative metti in "i" la prima.
-DIETA:
-${text||'(vedi immagini allegate)'}`;
-    const opts = {modelTier:'default', cache:false};
-    if (images.length) { if (!(await cap.sample.limits()).images) throw new Error('da qui non posso leggere immagini: usa un PDF con testo'); opts.images = images; }
-    pending = normalize(await cap.sample.json(prompt, opts)); st(''); openSheet({t:'preview'});
+    st('Leggo il file…'); let result;
+    if (/\.json$/i.test(file.name)) result = normalize(JSON.parse(await file.text()));
+    else if (/\.pdf$/i.test(file.name)) {
+      const lines = await pdfLines(file), text = lines.map(l=>l.text).join('\n'), scanned = text.replace(/\s/g,'').length < 100;
+      let local, why;
+      try { if (scanned) throw new Error('è una scansione, senza testo da leggere'); local = normalize(parseDiet(lines, file.name)); } catch(e){ why = e; }
+      if (cap.sample) { st('Claude sta preparando il piano, ci vuole fino a un minuto…');
+        try { result = await askClaude(scanned?'':text, scanned?await pdfImages(file):[]); } catch(e){ if (!local) throw e; result = local; } }
+      else if (local) result = local; else throw why;
+    }
+    else if (cap.sample) { st('Claude sta preparando il piano…'); result = await askClaude(file.type.startsWith('image/')?'':await file.text(), file.type.startsWith('image/')?[file]:[]); }
+    else throw new Error('qui leggo file PDF con testo, non foto');
+    pending = result; st(''); openSheet({t:'preview'});
   } catch(e){ st('Non sono riuscito a leggere la dieta: '+(e.message||e.code||'errore')+'. Il piano attuale non è cambiato.'); }
 }
 

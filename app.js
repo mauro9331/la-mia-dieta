@@ -129,7 +129,7 @@ function vPlan(){
   ${MEALS.map((m,i)=>{const x=S.plan.days[di][i], [k,title]=look(x,d); return `<article class="card"><div class="row nowrap"><img src="${img(k)}" alt="" loading="lazy" style="width:76px;height:76px;border-radius:18px;object-fit:cover"><div class="grow"><small>${m.name}</small><h3>${title}</h3><small>${n0(planned(x,d)[0])} kcal</small></div></div>
     ${editDay===di?`<textarea rows="3" id="e${di}-${i}" data-edit="${di}.${i}">${esc(x.t)}</textarea>`:`<p>${esc(x.t)||'<span class="mute">—</span>'}</p>`}${x.proposal?'<div class="note">Nel PDF questa cena è vuota: è una mia proposta, confermala col nutrizionista.</div>':''}</article>`}).join('')}
   <label class="card">Giorno di sgarro<select id="cheat" data-cheat><option value="-1">Nessuno</option>${DN.map((n,i)=>`<option value="${i}" ${S.plan.cheatDay===i?'selected':''}>${n}</option>`).join('')}</select></label>
-  <button class="btn ghost wide" data-a="tab" data-v="profile">Carica una nuova dieta</button>`;
+  <button class="btn ghost wide" data-a="tab" data-v="profile">Carica una nuova dieta (PDF)</button>`;
 }
 const CATS = {Ortofrutta:'🥑','Banco fresco':'🐟',Frigo:'🥛',Forno:'🍞',Dispensa:'🫙'};
 function vShop(){
@@ -189,7 +189,7 @@ function vProfile(){
   <section class="card"><h2>Promemoria pasti</h2>${MEALS.map(m=>`<label class="row between nowrap"><span>${m.name}</span><input type="time" id="t-${m.id}" data-time="${m.id}" value="${t[m.id]}" style="width:140px"></label>`).join('')}
   <button class="btn wide" data-a="ics">${ico('bell')} Aggiungi al calendario</button><small>Apri il file e scegli "Aggiungi tutti": il telefono suona anche ad app chiusa. Se cambi orari, cancella il vecchio calendario e rifallo.</small>
   ${'Notification' in window && !window.claude?`<button class="btn ghost wide" data-a="notify">${S.settings.notify?'Disattiva':'Attiva'} notifiche con app aperta</button>`:''}</section>
-  <section class="card"><h2>Nuova dieta</h2>${cap.sample?'<small>Scegli il PDF o la foto: Claude la legge e tu controlli l\'anteprima.</small><input type="file" id="diet-file" accept=".pdf,image/*,.txt,.json">':'<small>PDF e foto si leggono nella versione dentro Claude: da lì tocca "Esporta piano" e importa qui il file .json.</small><input type="file" id="diet-file" accept=".json">'}<p id="diet-status" class="mute" role="status"></p>
+  <section class="card"><h2>Nuova dieta</h2><small>${cap.sample?"Scegli il PDF o la foto: Claude la legge e tu controlli l'anteprima.":"Scegli il PDF della dieta. Lo leggo sul tuo telefono, senza inviarlo a nessuno, e tu controlli l'anteprima. Le foto e le scansioni non le leggo."}</small><input type="file" id="diet-file" accept=".pdf,.json,application/pdf${cap.sample?',image/*,.txt':''}"><p id="diet-status" class="mute" role="status"></p>
   <div class="row"><button class="btn ghost" data-a="expplan">Esporta piano</button>${backup()?'<button class="btn ghost" data-a="undo">Piano precedente</button>':''}</div></section>
   <section class="card"><h2>I tuoi dati</h2><button class="btn ghost wide" data-a="expall">Scarica una copia</button><label>Ripristina da una copia<input type="file" id="restore" accept=".json"></label></section>
   <details class="card"><summary><b>Come calcolo le calorie · Foto</b></summary><small>Sono stime con valori medi per 100 g, pasta e cereali pesati crudi, 10 g d'olio dove il piano lo cita senza quantità. Non sostituiscono il nutrizionista.</small><small>Foto da Open Images, licenza <a href="https://creativecommons.org/licenses/by/2.0/" target="_blank" rel="noopener">CC BY 2.0</a>, ritagliate. Autori: ${Object.values(CREDITS).map(([a,u])=>/^https?:/.test(u)?`<a href="${esc(u)}" target="_blank" rel="noopener">${esc(a)}</a>`:esc(a)).join(', ')}.</small></details>`;
@@ -220,8 +220,14 @@ function shAdd(){
   <button class="btn wide" data-a="saveextra">Aggiungi</button><button class="btn ghost wide" data-a="whey">+ Whey 30 g</button>
   <h3>Oppure segna un pasto del piano</h3>${MEALS.map((m,i)=>mealRow(i,sel)).join('')}`;
 }
-const shPreview = () => pending ? `<h1>${esc(pending.name)}</h1>${pending.days.map((d,i)=>`<details class="card"><summary><b>${DN[i]}</b></summary>${d.map((m,j)=>`<p><b>${MEALS[j].name}:</b> ${esc(m.t)||'—'}</p>`).join('')}</details>`).join('')}<button class="btn wide" data-a="apply">Usa questo piano</button>` : '';
-
+function shPreview(){
+  if (!pending) return '';
+  const kc = m => sum(ingredients(m,new Date()).map(g=>nutri(g.n,g.q,g.u)))[0] || m.k?.kcal || 0;
+  return `<h1>Controlla la tua dieta</h1><div class="note">Confronta pasti e quantità con il PDF. Le calorie sono stime. Se qualcosa non torna, dopo puoi correggere il testo in Piano.</div>${pending.repeated?`<div class="note">Nel PDF ho trovato solo ${pending.repeated===1?'un giorno':pending.repeated+' giorni'}: ${pending.repeated===1?'lo ripeto':'li ripeto a rotazione'} per tutta la settimana.</div>`:''}
+  ${pending.days.map((d,i)=>`<details class="card" ${i===0?'open':''}><summary><b>${DN[i]}</b> <small>${i===pending.cheatDay?'sgarro · ':''}${n0(d.reduce((a,m)=>a+kc(m),0))} kcal</small></summary>${d.map((m,j)=>`<div class="line"><div><b>${MEALS[j].name}</b><br>${esc(m.t)||'<span class="mute">vuoto</span>'}<br><small>${m.i.map(g=>esc(g.n)+' '+g.q+' '+g.u).join(' · ')}</small></div></div>`).join('')}</details>`).join('')}
+  ${pending.supplements.length?`<section class="card"><h3>Integratori</h3>${pending.supplements.map(x=>`<div class="line"><div>${esc(x)}</div></div>`).join('')}</section>`:''}
+  <button class="btn wide" data-a="apply">Usa questa dieta</button><button class="btn ghost wide" data-a="close">Annulla</button>`;
+}
 const VIEWS = {home:vHome, plan:vPlan, shop:vShop, stats:vStats, profile:vProfile};
 function render(){
   const y = scrollY;
@@ -319,7 +325,7 @@ document.addEventListener('change', ev => {
   // Salvo senza ridisegnare: un tocco successivo non deve perdere il bersaglio.
   if (ds.note){ const e=dayLog(sel)[ds.note]; setLog(sel,{[ds.note]:{...e, note:t.value.trim()}}); return; }
   if (ds.kcal){ const kc=num(t.value), e=dayLog(sel)[ds.kcal]; setLog(sel,{[ds.kcal]:{...e, k:kc>0?{kcal:kc}:null}}); $('#est').textContent=kc>0?'Calorie salvate.':'Conto quelle del piano.'; return; }
-  if (ds.edit){ const [d,i]=ds.edit.split('.').map(Number); S.plan.days[d][i]={...S.plan.days[d][i], t:t.value, proposal:false}; save('plan'); return; }
+  if (ds.edit){ const [d,i]=ds.edit.split('.').map(Number); S.plan.days[d][i]={...makeMeal(t.value), t:t.value}; save('plan'); return; }
   if (ds.prof){ S.profile[ds.prof]=t.value.trim(); save('profile'); if (ds.prof==='name') return; }
   else if (ds.set){ S.settings[ds.set]=ds.set==='goal'?t.value.replace(',','.'):t.value; save('settings'); }
   else if (ds.time){ if (t.value){ S.settings.times[ds.time]=t.value; save('settings'); } return; }
